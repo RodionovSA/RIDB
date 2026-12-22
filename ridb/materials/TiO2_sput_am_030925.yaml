@@ -10,6 +10,18 @@ data:
   dtype: float32
   units:
     wvl: nm
+  models:                 # dispertorch specs, energies in eV; the first one is the default
+    forouhi_bloomer:
+      origin: refit from the n,k table (near-exact)
+      range: [300, 1200]    # nm
+      max_error: 0.00001    # |n+ik| vs the n,k table over range
+      spec:
+        model: ForouhiBloomer
+        n_inf: 2.131772
+        f: 0.171471
+        omega_0: 4.120273
+        gamma: 0.607217
+        E_g: 2.566345
   lorentz_params:
     range: [380, 820]
     eps_inf: 2.5
@@ -19,10 +31,4 @@ data:
       l3: [13.96425935,4.09195608,0.00000000]
       l4: [11.31512068,3.61871416,0.00000000]
 
-      # More precise lorentizan parametrization. Obsolete
-      # l1: [16.80656491, 3.81727543, 0.0]
-      # l2: [12.80499496, 3.78329077, 0.0]
-      # l3: [10.27058584, 5.77419179, 0.0]
-      # l4: [4.45249956, 3.34873262, 0.0]
-      # l5: [2.00041584, 5.18599728, 0.0]
-      # l6: [0.32990887, 2.67405418, 0.23078982]
+      

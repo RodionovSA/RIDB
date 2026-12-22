@@ -9,6 +9,16 @@ data:
   dtype: float32
   units:
     wvl: nm
+  models:                 # dispertorch specs, energies in eV; the first one is the default
+    tauc_lorentz:
+      origin: refit from the n,k table (near-exact)
+      range: [200, 1800]    # nm
+      max_error: 0.00001    # |n+ik| vs the n,k table over range
+      spec:
+        model: Composite
+        terms:
+          - {model: ConstantEps, eps_re: 1.153656}
+          - {model: TaucLorentz, A: 115.666463, omega_0: 4.058628, gamma: 0.901465, E_g: 1.326378}
   lorentz_params:
     range: [380, 820]
     eps_inf: 2.5
@@ -18,12 +28,4 @@ data:
       l3: [43.19550412,4.30958221,0.00000000]
       l4: [10.50302917,2.66381883,0.39576264]
 
-      # More precise lorentizan parametrization. Obsolete
-      # l1: [30.52331066, 3.25301763, 0.0]
-      # l2: [2.72348979, 2.32989102, 0.46227726]
-      # l3: [16.68448280, 2.88080105, 0.01202802]
-      # l4: [0.62277151, 2.00017059, 0.43185986]
-      # l5: [33.60171951, 3.33552665, 0.0]
-      # l6: [20.65153868, 5.18657775, 0.0]
-      # l7: [4.40729732, 2.54754851, 0.31344620]
-      # l8: [2.02155165, 2.64195569, 0.11340009]
+      

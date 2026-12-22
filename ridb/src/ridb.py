@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 from importlib.resources import files as pkg_files, path
 from typing import Any, Dict, Optional, Union
 
-from .utils import convert_spectral, lorentzfunc
+from .utils import c, e, h, convert_spectral, lorentzfunc
 
 @dataclass
 class Material:
@@ -171,6 +171,66 @@ class Material:
         mymaterial = mp.Medium(epsilon=eps_inf, E_susceptibilities=E_susceptibilities)
         
         return mymaterial
+    
+    @property
+    def models(self):
+        '''Names of the stored dispersion models; the first one is the default.'''
+        return list(self.metadata.get('data', {}).get('models') or {})
+
+    def to_dispertorch(self, model: Optional[str] = None, dtype=None):
+        '''
+        Build a dispertorch DispersionModel of this material (wavelength input in nm).
+
+        model: name from `self.models`, or 'lorentz' for the Lorentzian fit used by Meep.
+               Default is the first stored model. Materials without one use the
+               Lorentzian fit, with a warning.
+        dtype: torch dtype of the coefficients (default float32).
+        '''
+        if model is None:
+            if self.models:
+                model = self.models[0]
+            else:
+                model = 'lorentz'
+                fit_range = self.metadata.get('data', {}).get('lorentz_params', {}).get('range')
+                warnings.warn(
+                    f"Material '{self.name}' has no stored dispersion model; using its approximate "
+                    f"Lorentzian fit (valid for {fit_range} nm).",
+                    stacklevel=2,
+                )
+
+        if model == 'lorentz':
+            spec = self._lorentz_spec()
+        elif model in self.models:
+            spec = self.metadata['data']['models'][model]['spec']
+        else:
+            raise ValueError(f"Material '{self.name}' has no model '{model}'. "
+                             f"Available: {self.models + ['lorentz']}")
+
+        #Try to import dispertorch only when this function is called
+        try:
+            from dispertorch import from_spec
+        except ImportError as err:
+            raise ImportError("dispertorch >= 0.2.0 is required for this feature: "
+                              "pip install git+https://github.com/RodionovSA/dispertorch.git") from err
+        return from_spec(spec, dtype=dtype)
+
+    def _lorentz_spec(self) -> Dict[str, Any]:
+        '''Lorentzian fit parameters (1/um units) as a dispertorch spec (eV units).'''
+        params = self.metadata.get('data', {}).get('lorentz_params')
+        if not params:
+            raise ValueError(f"Material '{self.name}' does not have Lorentzian fit parameters.")
+
+        to_eV = h * c / e * 1e6                    # E[eV] = to_eV * frequency[1/um]
+        terms = [{'model': 'ConstantEps', 'eps_re': params['eps_inf']}]
+        for A, freq, gamma in params['lorentzians'].values():
+            if A == 0:                             # unused term
+                continue
+            if freq == 0:
+                terms.append({'model': 'Drude', 'omega_p': A**0.5 * to_eV, 'gamma': gamma * to_eV})
+            else:
+                terms.append({'model': 'Lorentz', 'A': A * to_eV**2, 'omega_0': freq * to_eV,
+                              'gamma': gamma * to_eV})
+        return {'model': 'Composite', 'terms': terms}
     
     def __repr__(self) -> str:
         return f"Material({self.name!r})"   # shown in REPL, lists, etc.

@@ -6,6 +6,7 @@ A lightweight Python repository for storing and managing a custom refractive ind
 - Custom refractive index database for deposited and measured with ellipsometry thin films
 - Contains methods to search materials, get refractive index, get epsilon, and etc. 
 - Contains Lorentz model parameters for FDTD
+- Contains dispersion models (Tauc-Lorentz, Forouhi-Bloomer) for measured films, exported to [dispertorch](https://github.com/RodionovSA/dispertorch)
 
 ## Requirements
 - Python
@@ -16,6 +17,10 @@ A lightweight Python repository for storing and managing a custom refractive ind
 Clone the repository and install dependencies:
 
     pip install 'git+https://github.com/RodionovSA/RIDB.git'
+
+With dispertorch (needs Python 3.12+, installs torch):
+
+    pip install 'ridb[dispertorch] @ git+https://github.com/RodionovSA/RIDB.git'
 
 ## Usage
     import numpy as np
@@ -35,6 +40,32 @@ Clone the repository and install dependencies:
     plt.plot(wvl, n_TiO2.real)
     plt.show()
 
+### Dispersion models
+    import torch
+
+    SiN = ridb.get_material('Si3N4_LPCVD_120226')
+    SiN.models                          # ['forouhi_bloomer'], the first one is the default
+
+    model = SiN.to_dispertorch()        # dispertorch model, wavelength in nm
+    n, k = model.nk(torch.linspace(400, 800, 41))
+
+    SiN.to_dispertorch('lorentz')       # Lorentzian fit, the same as in to_meep()
+
+Materials without a stored model use the Lorentzian fit, with a warning.
+
+### Adding a model
+Save a fitted model with `dispertorch.to_spec(model)` and put the result under `spec`
+in the material's YAML file:
+
+    data:
+      models:
+        tauc_lorentz:                   # any name
+          origin: fit of R and T spectra
+          range: [400, 1000]            # nm
+          max_error: 0.005              # largest |n+ik| difference from the n,k table
+          spec: {model: Composite, terms: [...]}
+
+The n,k table stays the reference data, and `lorentz_params` is still needed for `to_meep()`.
 
 ## Contact
 Repository owner: Sergei Rodionov (adjust as needed).

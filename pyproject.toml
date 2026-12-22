@@ -6,7 +6,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ridb"
-version = "0.1.0"
+version = "0.2.0"
 description = "Custom Refractive Index Database (RIDB) for optical materials"
 readme = "README.MD"
 requires-python = ">=3.9"
@@ -15,6 +15,12 @@ license = { text = "MIT" }  # or your license
 dependencies = [
     "numpy",
     "pyyaml",
+]
+
+[project.optional-dependencies]
+# For Material.to_dispertorch(); needs dispertorch >= 0.2.0
+dispertorch = [
+    "dispertorch @ git+https://github.com/RodionovSA/dispertorch.git ; python_version >= '3.12'",
 ]
 
 [project.urls]
