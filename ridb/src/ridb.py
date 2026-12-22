@@ -1,4 +1,5 @@
 #Refractive Index Database (RIDB) Python API
+import re, warnings
 import yaml, difflib
 import numpy as np
 from pathlib import Path
@@ -52,29 +53,30 @@ class Material:
             raise FileNotFoundError(
                 f"Raw data .npy not found next to YAML:\n  YAML: {yaml_path}\n  NPY : {npy_path}"
             )
-        return np.load(npy_path)  # add mmap_mode="r" if files are large
+        data = np.load(npy_path)
+        # np.interp needs ascending x; files may be stored in either order (e.g. eV data)
+        return data[np.argsort(data[:, 0], kind="stable")]
     
     def n(self, wvl: Union[np.ndarray, float, int], units: str = 'nm'):
         '''
-        Get complex refractive index n+ik at specified wavelengths.
+        Get complex refractive index n+ik at specified wavelengths (in any order).
+        Outside the measured range the nearest edge value is returned with a warning.
         '''
-        if isinstance(wvl, (float, int)):
-            wvl = np.array([wvl])
-            
-        wvl_conv = self.convert_to(wvl, units)      # convert input wavelength to base units
-        rev = wvl_conv[0] > wvl_conv[-1]           # remember if user asked for descending
-        if rev:
-            wvl_conv = wvl_conv[::-1]
-            rawdata = self.rawdata[::-1]
-        else:
-            rawdata = self.rawdata
+        wvl_conv = self.convert_to(np.atleast_1d(wvl), units)  # convert input to base units
+        x = self.rawdata[:, 0]                                 # ascending, see _get_rawdata
 
-        n = np.interp(wvl_conv, rawdata[:,0], rawdata[:,1])
-        k = np.interp(wvl_conv, rawdata[:,0], rawdata[:,2])
-        
-        if rev:                                    # restore original order
-            n = n[::-1]; k = k[::-1]
-            
+        tol = 1e-5                                 # relative, absorbs float32/unit rounding
+        if np.any((wvl_conv < x[0] * (1 - tol)) | (wvl_conv > x[-1] * (1 + tol))):
+            lo, hi = np.sort(convert_spectral(x[[0, -1]], self._base_units(), units))
+            warnings.warn(
+                f"Material '{self.name}': requested values outside the measured range "
+                f"{lo:.6g}-{hi:.6g} {units}; returning edge values there.",
+                stacklevel=2,
+            )
+
+        n = np.interp(wvl_conv, x, self.rawdata[:, 1])
+        k = np.interp(wvl_conv, x, self.rawdata[:, 2])
+
         return n + 1j*k
 
     def epsilon(self, wvl: Union[np.ndarray, float, int], units: str = 'nm'):
@@ -92,13 +94,7 @@ class Material:
         if 'lorentz_params' not in self.metadata.get('data', {}):
             raise ValueError(f"Material '{self.name}' does not have Lorentzian fit parameters.")
         
-        if isinstance(wvl, (float, int)):
-            wvl = np.array([wvl])
-
-        wvl_conv = convert_spectral(wvl, units, '1/um')      # convert input wavelength to base units
-        rev = wvl_conv[0] > wvl_conv[-1]           # remember if user asked for descending
-        if rev:
-            wvl_conv = wvl_conv[::-1]
+        wvl_conv = convert_spectral(np.atleast_1d(wvl), units, '1/um')  # convert input to 1/um
 
         parameters = []
         for name, value in self.metadata['data']['lorentz_params']['lorentzians'].items():
@@ -107,12 +103,7 @@ class Material:
         p = np.concatenate(parameters)
         eps_inf = self.metadata['data']['lorentz_params']['eps_inf']
         
-        eps_fit = lorentzfunc(p, wvl_conv) + eps_inf  #calculate fitted epsilon
-         
-        if rev:                                    # restore original order
-            eps_fit = eps_fit[::-1]
-            
-        return eps_fit
+        return lorentzfunc(p, wvl_conv) + eps_inf  #calculate fitted epsilon
     
     def n_lorentz(self, wvl: np.ndarray, units: str = 'nm'):
         '''
@@ -123,12 +114,14 @@ class Material:
         n = np.sqrt(eps)
         return n
     
+    def _base_units(self) -> str:
+        '''Units of the first column of the raw data, e.g. 'nm' or 'eV'.'''
+        base_q = self.metadata['data']['columns'][0]     # first quantity (wavelength/freq/energy)
+        return self.metadata['data']['units'][base_q]
+
     def convert_to(self, x, target_units: str):
         '''Convert input x (wavelength/frequency/energy) to the base units of the material data.'''
-        cols = self.metadata['data']['columns']         # e.g. ['wl_nm','n','k']
-        base_q = cols[0]                                 # first quantity (wavelength/freq/energy)
-        base_units = self.metadata['data']['units'][base_q]  # e.g. 'nm'
-        return convert_spectral(x, target_units, base_units)
+        return convert_spectral(x, target_units, self._base_units())
     
     def to_meep(self):
         '''Convert Lorentzian fit parameters to a Meep Medium object.'''
@@ -186,7 +179,7 @@ class Material:
         return self.name                    # shown by print(obj)
         
 class RIDB:
-    def __init__(self, folder: str | Path | None = None):
+    def __init__(self, folder: Optional[Union[str, Path]] = None):
         if folder is None:
             # Resolve from the top-level package, not the subpackage:
             self.folder = pkg_files("ridb").joinpath("materials")
@@ -238,6 +231,11 @@ class RIDB:
             else:
                 terms.append(tok.lower())
 
+        allowed = ("name", "formula", "source", "file")
+        unknown = [k for k in filters if k not in allowed]
+        if unknown:
+            raise ValueError(f"Unknown filter(s) {unknown}; use one of {list(allowed)}.")
+
         def score(rec):
             fields = [rec["name"], 
                       rec["formula"], 
@@ -247,10 +245,17 @@ class RIDB:
 
             # hard filters
             for k, v in filters.items():
-                if k in rec and v not in str(rec[k]).lower():
+                if v not in rec[k].lower():
                     return -1.0
 
             sub = sum(t in txt for t in terms)
+
+            # drop records where no term matches, even approximately (typos, word endings)
+            if terms and not sub:
+                words = re.findall(r"[a-z0-9]+", txt)
+                if not any(difflib.get_close_matches(t, words, n=1, cutoff=0.7) for t in terms):
+                    return -1.0
+
             fuzz = max(difflib.SequenceMatcher(None, " ".join(terms), f.lower()).ratio()
                        for f in fields) if terms else 0.0
             return sub*2 + fuzz

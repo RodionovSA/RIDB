@@ -8,11 +8,13 @@ build-backend = "setuptools.build_meta"
 name = "ridb"
 version = "0.1.0"
 description = "Custom Refractive Index Database (RIDB) for optical materials"
-readme = "README.md"
+readme = "README.MD"
 requires-python = ">=3.9"
 authors = [{ name = "RodionovSA" }]
 license = { text = "MIT" }  # or your license
 dependencies = [
+    "numpy",
+    "pyyaml",
 ]
 
 [project.urls]

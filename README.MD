@@ -10,7 +10,7 @@ A lightweight Python repository for storing and managing a custom refractive ind
 ## Requirements
 - Python
 - numpy
-- yaml
+- pyyaml
 
 ## Installation
 Clone the repository and install dependencies:
@@ -29,7 +29,7 @@ Clone the repository and install dependencies:
     TiO2 = ridb.get_material(available_mat[0])
 
     wvl = np.linspace(400, 800, 41) #create array of wvl
-    n_TiO2 = TiO2.n(wvl, units='nm) # interpolate complex refractive index
+    n_TiO2 = TiO2.n(wvl, units='nm') # interpolate complex refractive index
 
     plt.figure()
     plt.plot(wvl, n_TiO2.real)
