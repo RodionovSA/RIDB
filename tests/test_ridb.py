@@ -72,6 +72,29 @@ def test_lorentz_export_matches_epsilon_lorentz(name):
     np.testing.assert_allclose(eps.numpy(), mat.epsilon_lorentz(wvl), rtol=1e-7)  # hc is rounded in dispertorch
 
 
+@pytest.mark.parametrize('name', DB.materials)
+def test_tabulated_export_is_the_table(name):
+    pytest.importorskip('dispertorch')
+    import torch
+    mat = DB.get_material(name)
+    wvl, N = table_nm(mat)
+    # float32 (default) and float64 models, at the table points
+    for dtype, atol in ((None, 1e-5), (torch.float64, 1e-9)):
+        n, k = mat.to_dispertorch('tabulated', dtype=dtype).nk(torch.tensor(wvl))
+        np.testing.assert_allclose(n.numpy() + 1j * k.numpy(), N, atol=atol)
+    # nominal (rounded) edges are inside the table, and between points it agrees with n()
+    fine = np.linspace(round(wvl.min()), round(wvl.max()), 500)
+    n, k = mat.to_dispertorch('tabulated', dtype=torch.float64).nk(torch.tensor(fine))
+    np.testing.assert_allclose(n.numpy() + 1j * k.numpy(), mat.n(fine), atol=5e-3)
+
+
+def test_tabulated_raises_outside_table():
+    pytest.importorskip('dispertorch')
+    import torch
+    with pytest.raises(ValueError, match='outside the table range'):
+        DB.get_material('Ag_Rakic').to_dispertorch('tabulated').n(torch.tensor([100.0]))
+
+
 def test_default_model_and_fallback():
     dt = pytest.importorskip('dispertorch')
     with warnings.catch_warnings():
@@ -89,5 +112,5 @@ def test_unknown_model_raises():
 
 def test_missing_dispertorch_message(monkeypatch):
     monkeypatch.setitem(sys.modules, 'dispertorch', None)
-    with pytest.raises(ImportError, match='0.2.0'):
+    with pytest.raises(ImportError, match='0.2.1'):
         DB.get_material('Si3N4_LPCVD_120226').to_dispertorch()

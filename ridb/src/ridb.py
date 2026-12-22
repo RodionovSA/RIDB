@@ -181,9 +181,10 @@ class Material:
         '''
         Build a dispertorch DispersionModel of this material (wavelength input in nm).
 
-        model: name from `self.models`, or 'lorentz' for the Lorentzian fit used by Meep.
-               Default is the first stored model. Materials without one use the
-               Lorentzian fit, with a warning.
+        model: name from `self.models`, 'lorentz' for the Lorentzian fit used by Meep, or
+               'tabulated' for the n,k table itself (linear interpolation in wavelength;
+               raises outside the table). Default is the first stored model. Materials
+               without one use the Lorentzian fit, with a warning.
         dtype: torch dtype of the coefficients (default float32).
         '''
         if model is None:
@@ -194,25 +195,35 @@ class Material:
                 fit_range = self.metadata.get('data', {}).get('lorentz_params', {}).get('range')
                 warnings.warn(
                     f"Material '{self.name}' has no stored dispersion model; using its approximate "
-                    f"Lorentzian fit (valid for {fit_range} nm).",
+                    f"Lorentzian fit (valid for {fit_range} nm). Use 'tabulated' for the n,k table.",
                     stacklevel=2,
                 )
 
         if model == 'lorentz':
             spec = self._lorentz_spec()
+        elif model == 'tabulated':
+            spec = self._tabulated_spec()
         elif model in self.models:
             spec = self.metadata['data']['models'][model]['spec']
         else:
             raise ValueError(f"Material '{self.name}' has no model '{model}'. "
-                             f"Available: {self.models + ['lorentz']}")
+                             f"Available: {self.models + ['lorentz', 'tabulated']}")
 
         #Try to import dispertorch only when this function is called
         try:
-            from dispertorch import from_spec
+            from dispertorch import Tabulated, from_spec   # Tabulated: added in 0.2.1
         except ImportError as err:
-            raise ImportError("dispertorch >= 0.2.0 is required for this feature: "
+            raise ImportError("dispertorch >= 0.2.1 is required for this feature: "
                               "pip install git+https://github.com/RodionovSA/dispertorch.git") from err
         return from_spec(spec, dtype=dtype)
+
+    def _tabulated_spec(self) -> Dict[str, Any]:
+        '''The n,k table as a dispertorch spec (wavelength in nm, ascending).'''
+        x, n, k = self.rawdata.astype(float).T
+        wvl = convert_spectral(x, self._base_units(), 'nm')
+        order = np.argsort(wvl)                    # eV data is descending in wavelength
+        return {'model': 'Tabulated', 'wl': wvl[order].tolist(), 'n': n[order].tolist(),
+                'k': k[order].tolist()}
 
     def _lorentz_spec(self) -> Dict[str, Any]:
         '''Lorentzian fit parameters (1/um units) as a dispertorch spec (eV units).'''

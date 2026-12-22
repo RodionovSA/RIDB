@@ -50,8 +50,10 @@ With dispertorch (needs Python 3.12+, installs torch):
     n, k = model.nk(torch.linspace(400, 800, 41))
 
     SiN.to_dispertorch('lorentz')       # Lorentzian fit, the same as in to_meep()
+    SiN.to_dispertorch('tabulated')     # the n,k table itself, linearly interpolated
 
-Materials without a stored model use the Lorentzian fit, with a warning.
+Materials without a stored model use the Lorentzian fit, with a warning. `'tabulated'` works
+for every material, and raises an error outside the measured range.
 
 ### Adding a model
 Save a fitted model with `dispertorch.to_spec(model)` and put the result under `spec`
