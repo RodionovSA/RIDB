@@ -1,0 +1,33 @@
+name: SiNx_PECVD_NH3_40sccm_201226
+formula: SiNx
+source: PECVD SiNx on fused silica (DEP-009, 300 C, 850 mTorr), SiH4:NH3:N2 = 23:40:980 sccm,
+        PECVD RF (HF) 20 W, LF 25 W. Samples HoloEML201226 A, B (center and side, thickness 1261, 1287, 1257, 1293 nm).
+        One Forouhi-Bloomer dispersion fitted to all 4 normal-incidence reflectance spectra;
+        the n,k table is calculated from this fit.
+data:
+  file: SiNx_PECVD_NH3_40sccm_201226.npy
+  columns: [wvl, n, k]
+  shape: [281, 3]
+  dtype: float32
+  units:
+    wvl: nm
+  models:                 # dispertorch specs, energies in eV; the first one is the default
+    forouhi_bloomer:
+      origin: fit of reflectance spectra, RMS deviation 0.35 % (absolute reflectance)
+      range: [300, 1700]    # nm
+      max_error: 0.00001    # |n+ik| vs the n,k table over range
+      spec:
+        model: ForouhiBloomer
+        n_inf: 1.769262
+        f: 0.041211
+        omega_0: 5.664596
+        gamma: 0.858381
+        E_g: 1.935096
+  lorentz_params:
+    range: [400, 1700]
+    eps_inf: 1.0
+    lorentzians:
+      l1: [100.78133624,6.21606715,0.00000000]
+      l2: [0.01153106,2.30000000,0.39537865]
+      l3: [0.00522968,2.50025369,0.10000000]
+      l4: [0.00270984,2.41463747,0.12871316]

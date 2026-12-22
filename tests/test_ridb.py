@@ -44,7 +44,7 @@ def test_lorentz_fit_is_close_to_table(name):
 
 # ---- dispertorch ----
 def test_measured_films_have_models():
-    assert len(MODELS) == 9
+    assert len(MODELS) == 12
     assert DB.get_material('Ag_Rakic').models == []
 
 
